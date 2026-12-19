@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0d1117">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>الحسيني على الدائري</title>
+<style>
+  :root{
+    --gold:#f5c542; --green:#36e07a; --blue:#3ea8ff; --red:#ff5a4e;
+    --panel:rgba(9,13,19,.62); --stroke:rgba(255,255,255,.14);
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html,body{margin:0;height:100%;overflow:hidden;background:#0d1117;
+    font-family:"Cairo","Tajawal","Segoe UI",system-ui,-apple-system,sans-serif;
+    color:#fff; overscroll-behavior:none; touch-action:none; user-select:none;}
+  #app{position:fixed;inset:0;}
+  canvas{display:block;width:100%;height:100%;}
+
+  /* ---------- top HUD ---------- */
+  #hud{position:fixed;inset:0;pointer-events:none;padding:calc(env(safe-area-inset-top) + 8px) 10px 0;}
+  .row{display:flex;gap:8px;align-items:flex-start;justify-content:space-between;}
+  .chip{
+    background:var(--panel);border:1px solid var(--stroke);border-radius:14px;
+    padding:6px 11px;display:flex;align-items:center;gap:7px;
+    backdrop-filter:blur(7px);font-weight:700;font-size:15px;line-height:1.15;
+    box-shadow:0 4px 14px rgba(0,0,0,.25);
+  }
+  .chip .lbl{font-size:11px;opacity:.68;font-weight:600;}
+  .chip .val{font-variant-numeric:tabular-nums;}
+  #coins .val{color:var(--gold);font-size:19px;}
+  #timer .val{color:#fff;font-size:19px;}
+  #timer.low .val{color:var(--red);}
+  .bar{width:74px;height:8px;border-radius:6px;background:rgba(255,255,255,.18);overflow:hidden;margin-top:3px;}
+  .bar > i{display:block;height:100%;width:100%;background:linear-gradient(90deg,#36e07a,#b6f05a);transition:width .2s linear;}
+  .bar.low > i{background:linear-gradient(90deg,#ff5a4e,#ff9a3c);}
+  #speedChip{font-size:13px;}
+  #speedChip b{font-size:17px;font-variant-numeric:tabular-nums;}
+
+  /* ---------- target hint ---------- */
+  #hint{
+    position:fixed;left:50%;transform:translateX(-50%);
+    top:calc(env(safe-area-inset-top) + 62px);
+    background:var(--panel);border:1px solid var(--stroke);border-radius:14px;
+    padding:7px 14px;font-size:14px;font-weight:700;white-space:nowrap;
+    backdrop-filter:blur(7px);opacity:0;transition:opacity .25s;text-align:center;
+  }
+  #hint.show{opacity:1;}
+  #hint .d{color:var(--green);font-variant-numeric:tabular-nums;}
+  #hint.dest .d{color:var(--blue);}
+
+  /* ---------- toast ---------- */
+  #toast{
+    position:fixed;left:50%;top:38%;transform:translate(-50%,-50%) scale(.9);
+    font-size:26px;font-weight:800;color:#fff;text-shadow:0 3px 16px rgba(0,0,0,.7);
+    opacity:0;transition:opacity .2s, transform .2s;pointer-events:none;text-align:center;
+  }
+  #toast.show{opacity:1;transform:translate(-50%,-50%) scale(1);}
+  #toast.good{color:var(--gold);}
+  #toast.bad{color:var(--red);}
+
+  /* ---------- controls ---------- */
+  #controls{direction:ltr;position:fixed;inset:auto 0 0 0;padding:0 12px calc(env(safe-area-inset-bottom) + 54px);
+    display:flex;justify-content:space-between;align-items:flex-end;pointer-events:none;}
+  .pad{display:flex;gap:12px;pointer-events:auto;direction:ltr;}
+  .btn{
+    width:78px;height:78px;border-radius:22px;border:1px solid rgba(255,255,255,.22);
+    background:rgba(18,24,33,.62);backdrop-filter:blur(8px);
+    display:flex;align-items:center;justify-content:center;
+    font-size:30px;color:#fff;font-weight:800;
+    box-shadow:0 6px 18px rgba(0,0,0,.35);
+    transition:transform .06s, background .12s;
+  }
+  .btn.active{transform:scale(.94);background:rgba(60,90,130,.85);}
+  #brakeBtn{width:96px;height:96px;border-radius:28px;font-size:17px;font-weight:800;
+    background:rgba(120,26,26,.6);border-color:rgba(255,120,110,.5);letter-spacing:.5px;}
+  #brakeBtn.active{background:rgba(200,50,40,.85);}
+
+  /* ---------- overlays ---------- */
+  .overlay{
+    position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    gap:14px;padding:26px;text-align:center;
+    background:radial-gradient(120% 90% at 50% 0%, rgba(9,13,19,.55), rgba(6,9,13,.92));
+    backdrop-filter:blur(3px);z-index:10;
+  }
+  .overlay.hidden{display:none;}
+  .title{font-size:34px;font-weight:900;letter-spacing:.5px;line-height:1.2;
+    background:linear-gradient(180deg,#fff,#f5c542);-webkit-background-clip:text;background-clip:text;color:transparent;}
+  .sub{font-size:15px;opacity:.8;line-height:1.6;max-width:330px;}
+  .cta{
+    margin-top:6px;padding:15px 44px;border-radius:18px;border:none;
+    background:linear-gradient(180deg,#ffd75e,#f0a800);color:#231a00;
+    font-size:20px;font-weight:900;font-family:inherit;
+    box-shadow:0 10px 26px rgba(240,168,0,.35);
+  }
+  .cta:active{transform:scale(.97);}
+  .stats{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin:4px 0 2px;}
+  .stat{background:rgba(255,255,255,.07);border:1px solid var(--stroke);border-radius:14px;padding:9px 16px;min-width:92px;}
+  .stat .k{font-size:11px;opacity:.65;font-weight:600;}
+  .stat .v{font-size:21px;font-weight:900;color:var(--gold);font-variant-numeric:tabular-nums;}
+  .legend{font-size:13px;opacity:.75;line-height:1.9;margin-top:2px;}
+  .legend span{display:inline-block;margin:0 6px;}
+  .dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-inline-end:5px;vertical-align:middle;}
+  #loadNote{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;
+    background:#0d1117;color:#8899aa;font-size:15px;z-index:20;}
+</style>
+</head>
+<body>
+<div id="app"></div>
+
+<div id="hud">
+  <div class="row">
+    <div class="chip" id="coins"><span class="lbl">جنيه</span><span class="val" id="coinsVal">0</span></div>
+    <div class="chip" id="timer"><span class="lbl">وقت</span><span class="val" id="timerVal">3:00</span></div>
+    <div class="chip" id="fuelChip"><span class="lbl">بنزين</span><div class="bar" id="fuelBar"><i id="fuelFill"></i></div></div>
+    <div class="chip" id="speedChip"><b id="speedVal">0</b><span class="lbl">كم/س</span></div>
+  </div>
+</div>
+
+<div id="hint"><span id="hintText">راكب مستني</span> <span class="d" id="hintDist">0م</span></div>
+<div id="toast"></div>
+
+<div id="controls">
+  <div class="pad">
+    <div class="btn" id="leftBtn">◀</div>
+    <div class="btn" id="rightBtn">▶</div>
+  </div>
+  <div class="pad">
+    <div class="btn" id="brakeBtn">فرامل</div>
+  </div>
+</div>
+
+<div class="overlay" id="startScreen">
+  <div class="title">الحسيني على الدائري</div>
+  <div class="sub">صني حمرا، نمرة د ب، والطريق مفتوح.<br>وَقِّف عند الراكب، وصّله، وخد الجنيه.</div>
+  <div class="legend">
+    <span><i class="dot" style="background:#36e07a"></i>راكب</span>
+    <span><i class="dot" style="background:#3ea8ff"></i>مكان النزول</span>
+    <span><i class="dot" style="background:#f0b428"></i>بنزين</span>
+  </div>
+  <button class="cta" id="startBtn">ابدأ الشيفت</button>
+  <div class="sub" style="font-size:12px;opacity:.55">◀ ▶ عشان تلف · فرامل عشان تقف</div>
+</div>
+
+<div class="overlay hidden" id="overScreen">
+  <div class="title">خلص الشيفت</div>
+  <div class="stats">
+    <div class="stat"><div class="k">جنيه</div><div class="v" id="endCoins">0</div></div>
+    <div class="stat"><div class="k">مشاوير</div><div class="v" id="endRides">0</div></div>
+    <div class="stat"><div class="k">أحسن نتيجة</div><div class="v" id="endBest">0</div></div>
+  </div>
+  <div class="sub" id="endReason">الوقت خلص</div>
+  <button class="cta" id="againBtn">تاني</button>
+</div>
+
+<div id="loadNote">بيحمّل…</div>
+<script type="module" src="./game.js"></script>
+</body>
+</html>
