@@ -12,7 +12,10 @@ const CONFIG = {
   usePhotoDecal: true,        // false → plain «ELHOSSAINY» text sticker
   shiftSeconds: 180,
   fuelStart: 100,
-  maxSpeed: 26,               // m/s (~94 km/h)
+  nitroStart: 100,
+  baseSpeed: 26,              // m/s at the start (~94 km/h)
+  maxSpeedCap: 42,            // ceiling the ramp climbs to (~150 km/h)
+  rampPerSecond: 0.45,
   trafficCount: 14,
   bestKey: 'elhossainy_ring_best'
 };
@@ -27,7 +30,7 @@ renderer.setSize(window.innerWidth, window.innerHeight);
 app.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.1, 1200);
+const camera = new THREE.PerspectiveCamera(64, window.innerWidth / window.innerHeight, 0.1, 1200);
 
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
@@ -65,15 +68,84 @@ function headingAt(s) {
   curve.getTangentAt(u, _t);
   return Math.atan2(_t.x, _t.z);
 }
-function fwdAt(s, out) {
-  const h = headingAt(s);
-  return out.set(Math.sin(h), 0, Math.cos(h));
-}
 const wrapS = (d) => {
   let x = ((d % L) + L) % L;
   if (x > L / 2) x -= L;
-  return x; // signed shortest distance
+  return x;
 };
+
+/* ------------------------------------------------------------------ */
+/*  audio: tyre/road noise, wind, horn — all synthesised               */
+/* ------------------------------------------------------------------ */
+const audio = {
+  ctx: null, ready: false,
+  init() {
+    if (this.ctx) { this.resume(); return; }
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    const ctx = new Ctx();
+    this.ctx = ctx;
+
+    const len = Math.floor(ctx.sampleRate * 2);
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+
+    // road / tyre rumble
+    this.roadSrc = ctx.createBufferSource(); this.roadSrc.buffer = buf; this.roadSrc.loop = true;
+    this.roadFilter = ctx.createBiquadFilter(); this.roadFilter.type = 'bandpass';
+    this.roadFilter.frequency.value = 420; this.roadFilter.Q.value = 0.9;
+    this.roadGain = ctx.createGain(); this.roadGain.gain.value = 0;
+    this.roadSrc.connect(this.roadFilter); this.roadFilter.connect(this.roadGain); this.roadGain.connect(ctx.destination);
+
+    // wind
+    this.windSrc = ctx.createBufferSource(); this.windSrc.buffer = buf; this.windSrc.loop = true;
+    this.windFilter = ctx.createBiquadFilter(); this.windFilter.type = 'highpass';
+    this.windFilter.frequency.value = 1200;
+    this.windGain = ctx.createGain(); this.windGain.gain.value = 0;
+    this.windSrc.connect(this.windFilter); this.windFilter.connect(this.windGain); this.windGain.connect(ctx.destination);
+
+    // horn: two detuned square oscillators through a band pass
+    this.hornGain = ctx.createGain(); this.hornGain.gain.value = 0;
+    this.hornFilter = ctx.createBiquadFilter(); this.hornFilter.type = 'bandpass';
+    this.hornFilter.frequency.value = 780; this.hornFilter.Q.value = 0.7;
+    this.hornGain.connect(this.hornFilter); this.hornFilter.connect(ctx.destination);
+    this.hornOsc = [];
+    for (const f of [392, 466, 588]) {
+      const o = ctx.createOscillator();
+      o.type = 'square'; o.frequency.value = f;
+      const g = ctx.createGain(); g.gain.value = f === 588 ? 0.35 : 1;
+      o.connect(g); g.connect(this.hornGain); o.start();
+      this.hornOsc.push(o);
+    }
+
+    this.roadSrc.start(); this.windSrc.start();
+    this.ready = true;
+    this.resume();
+  },
+  resume() {
+    if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+  },
+  update(speedRatio, boosting, braking) {
+    if (!this.ready) return;
+    const t = this.ctx.currentTime;
+    const r = Math.min(1.2, speedRatio);
+    const roadTarget = 0.03 + r * 0.1 + (boosting ? 0.03 : 0) + (braking ? 0.02 : 0);
+    this.roadGain.gain.setTargetAtTime(roadTarget, t, 0.12);
+    this.roadFilter.frequency.setTargetAtTime(360 + r * 950, t, 0.2);
+    this.windGain.gain.setTargetAtTime(0.012 + r * 0.075, t, 0.25);
+    this.windFilter.frequency.setTargetAtTime(1000 + r * 2400, t, 0.25);
+  },
+  horn(on) {
+    if (!this.ready) return;
+    const t = this.ctx.currentTime;
+    this.hornGain.gain.setTargetAtTime(on ? 0.19 : 0, t, on ? 0.008 : 0.04);
+  }
+};
+const wakeAudio = () => { audio.init(); audio.resume(); };
+window.addEventListener('pointerdown', wakeAudio, { once: true, passive: true });
+window.addEventListener('keydown', wakeAudio, { once: true });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) audio.resume(); });
 
 /* ------------------------------------------------------------------ */
 /*  player car + decal                                                 */
@@ -99,6 +171,7 @@ function plainDecalTexture() {
 }
 
 let car = null;
+let carParts = null;
 const loader = new THREE.TextureLoader();
 function placeCarIdle() {
   if (!car) return;
@@ -107,13 +180,15 @@ function placeCarIdle() {
 }
 function buildCar(decalTex) {
   if (car) scene.remove(car);
-  car = makePlayerCar(decalTex, plateTex);
+  carParts = makePlayerCar(decalTex, plateTex);
+  car = carParts.group;
   scene.add(car);
   placeCarIdle();
 }
 if (CONFIG.usePhotoDecal) {
   loader.load('./decal.png', (tex) => {
     tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 8;
     buildCar(tex);
   }, undefined, () => buildCar(plainDecalTexture()));
 } else {
@@ -130,7 +205,7 @@ for (let i = 0; i < CONFIG.trafficCount; i++) {
     s: (i / CONFIG.trafficCount) * L + 40,
     lat: LANE_OFFSETS[(i % 4)],
     targetLat: LANE_OFFSETS[(i % 4)],
-    speed: 12 + Math.random() * 7,
+    speed: 13 + Math.random() * 7,
     changeIn: 4 + Math.random() * 10
   });
 }
@@ -157,9 +232,12 @@ const state = {
   rides: 0,
   timeLeft: CONFIG.shiftSeconds,
   fuel: CONFIG.fuelStart,
-  ride: 'none',            // none | toPickup | toDest
+  nitro: CONFIG.nitroStart,
+  boosting: false,
+  ride: 'none',
   pickupS: 0, pickupLat: 0,
   destS: 0, destLat: 0,
+  rideDistance: 0,
   shake: 0,
   lastHit: -99,
   clock: 0,
@@ -174,6 +252,7 @@ const el = (id) => document.getElementById(id);
 const hud = {
   coins: el('coinsVal'), timer: el('timerVal'), timerChip: el('timer'),
   fuelFill: el('fuelFill'), fuelBar: el('fuelBar'),
+  nitroFill: el('nitroFill'), nitroBar: el('nitroBar'), nitroBtn: el('nitroBtn'),
   speed: el('speedVal'),
   hint: el('hint'), hintText: el('hintText'), hintDist: el('hintDist'),
   toast: el('toast')
@@ -198,9 +277,13 @@ function fmtTime(t) {
 /* ------------------------------------------------------------------ */
 /*  input                                                              */
 /* ------------------------------------------------------------------ */
-const input = { left: false, right: false, brake: false };
-function holdButton(node, key) {
-  const on = (e) => { e.preventDefault(); input[key] = true; node.classList.add('active'); };
+const input = { left: false, right: false, brake: false, gas: false, nitro: false, horn: false };
+function holdButton(node, key, onDown) {
+  const on = (e) => {
+    e.preventDefault();
+    input[key] = true; node.classList.add('active');
+    if (onDown) onDown();
+  };
   const off = (e) => { if (e) e.preventDefault(); input[key] = false; node.classList.remove('active'); };
   node.addEventListener('pointerdown', on);
   node.addEventListener('pointerup', off);
@@ -211,16 +294,25 @@ function holdButton(node, key) {
 holdButton(el('leftBtn'), 'left');
 holdButton(el('rightBtn'), 'right');
 holdButton(el('brakeBtn'), 'brake');
+holdButton(el('gasBtn'), 'gas');
+holdButton(el('nitroBtn'), 'nitro');
+holdButton(el('hornBtn'), 'horn', () => audio.horn(true));
 
 window.addEventListener('keydown', (e) => {
   if (e.key === 'ArrowLeft') input.left = true;
   if (e.key === 'ArrowRight') input.right = true;
-  if (e.key === 'ArrowDown' || e.key === ' ') { input.brake = true; e.preventDefault(); }
+  if (e.key === 'ArrowUp') input.gas = true;
+  if (e.key === 'ArrowDown') { input.brake = true; e.preventDefault(); }
+  if (e.key === ' ') { input.nitro = true; e.preventDefault(); }
+  if (e.key === 'h' || e.key === 'H') { input.horn = true; audio.horn(true); }
 });
 window.addEventListener('keyup', (e) => {
   if (e.key === 'ArrowLeft') input.left = false;
   if (e.key === 'ArrowRight') input.right = false;
-  if (e.key === 'ArrowDown' || e.key === ' ') input.brake = false;
+  if (e.key === 'ArrowUp') input.gas = false;
+  if (e.key === 'ArrowDown') input.brake = false;
+  if (e.key === ' ') input.nitro = false;
+  if (e.key === 'h' || e.key === 'H') { input.horn = false; audio.horn(false); }
 });
 
 /* ------------------------------------------------------------------ */
@@ -229,7 +321,6 @@ window.addEventListener('keyup', (e) => {
 function spawnPickup(aheadFromPlayer = 110) {
   const p = state.player;
   state.pickupS = p.s + aheadFromPlayer + Math.random() * 60;
-  // right shoulder / right lane, so he pulls over
   state.pickupLat = 4.4;
   state.ride = 'toPickup';
   pickup.visible = true;
@@ -262,6 +353,7 @@ function resetFuels() {
 /*  start / end                                                        */
 /* ------------------------------------------------------------------ */
 function startRun() {
+  audio.init();
   state.running = true;
   state.over = false;
   state.player = { s: 0, lat: 0, speed: 0 };
@@ -269,6 +361,8 @@ function startRun() {
   state.rides = 0;
   state.timeLeft = CONFIG.shiftSeconds;
   state.fuel = CONFIG.fuelStart;
+  state.nitro = CONFIG.nitroStart;
+  state.boosting = false;
   state.shake = 0;
   state.lastHit = -99;
   state.clock = 0;
@@ -278,7 +372,7 @@ function startRun() {
   el('overScreen').classList.add('hidden');
   traffic.forEach((t, i) => {
     t.s = state.player.s + 70 + i * (L / CONFIG.trafficCount);
-    t.speed = 12 + Math.random() * 7;
+    t.speed = 13 + Math.random() * 7;
   });
   resetFuels();
   spawnPickup(120);
@@ -287,6 +381,7 @@ function startRun() {
 function endRun(reason) {
   state.running = false;
   state.over = true;
+  audio.horn(false);
   if (state.coins > best.value) {
     best.value = state.coins;
     localStorage.setItem(CONFIG.bestKey, String(best.value));
@@ -307,33 +402,45 @@ const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vect
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _sc = new THREE.Vector3(1, 1, 1);
 const _e = new THREE.Euler();
 
+const speedCap = () => Math.min(CONFIG.maxSpeedCap, CONFIG.baseSpeed + state.clock * CONFIG.rampPerSecond);
+
 function updatePlayer(dt) {
   const p = state.player;
+  const cap = speedCap();
 
-  // steering: lateral movement inside the road, quicker the faster you go
+  // nitro
+  state.boosting = input.nitro && state.nitro > 0.5 && state.running;
+  if (state.boosting) state.nitro = Math.max(0, state.nitro - 26 * dt);
+  else state.nitro = Math.min(100, state.nitro + 7.5 * dt);
+  hud.nitroBtn.classList.toggle('empty', state.nitro < 3);
+
+  // steering
   const steer = (input.right ? 1 : 0) - (input.left ? 1 : 0);
-  const agility = 2.2 + Math.min(p.speed / CONFIG.maxSpeed, 1) * 3.4;
+  const agility = 2.4 + Math.min(p.speed / 40, 1) * 4.2;
   p.lat += steer * agility * dt;
   const limit = ROAD_WIDTH / 2 - 1.0;
   if (p.lat > limit) { p.lat = limit; p.speed *= 0.985; }
   if (p.lat < -limit) { p.lat = -limit; p.speed *= 0.985; }
 
-  // throttle / brake
+  // throttle / brake / coast
   const hasFuel = state.fuel > 0;
+  const target = state.boosting ? cap + 14 : (input.gas ? cap : cap * 0.7);
   if (input.brake) {
-    p.speed = Math.max(0, p.speed - 16 * dt);
-  } else if (hasFuel) {
-    p.speed = Math.min(CONFIG.maxSpeed, p.speed + 7.5 * dt);
-  } else {
+    p.speed = Math.max(0, p.speed - 19 * dt);
+  } else if (!hasFuel) {
     p.speed = Math.max(0, p.speed - 5 * dt);
+  } else if (p.speed < target) {
+    const accel = state.boosting ? 24 : (input.gas ? 13 : 6.5);
+    p.speed = Math.min(target, p.speed + accel * dt);
+  } else {
+    p.speed = Math.max(target, p.speed - 4.5 * dt);
   }
 
   p.s += p.speed * dt;
   p.s = ((p.s % L) + L) % L;
 
-  // fuel burn
   if (state.running) {
-    state.fuel = Math.max(0, state.fuel - (0.42 + (p.speed / CONFIG.maxSpeed) * 1.15) * dt);
+    state.fuel = Math.max(0, state.fuel - (0.42 + (p.speed / CONFIG.maxSpeedCap) * 1.3) * dt);
     if (state.fuel <= 0) { endRun('البنزين خلص'); return; }
   }
 
@@ -342,11 +449,24 @@ function updatePlayer(dt) {
   const head = headingAt(p.s);
   car.rotation.y = head - steer * 0.05;
   car.rotation.z = -steer * 0.035;
-  car.position.y = 0.02 + Math.sin(state.clock * 12) * 0.004 * (p.speed / CONFIG.maxSpeed);
+  car.position.y = 0.02 + Math.sin(state.clock * 12) * 0.004 * (p.speed / 40);
+
+  // lights
+  if (carParts) {
+    const braking = input.brake || !state.running;
+    carParts.brakeMat.color.setHex(braking ? 0xff2b18 : 0x58100f);
+    const blinkOn = Math.sin(state.clock * 13) > 0;
+    const amber = 0xffa719, off = 0x4a2a00;
+    for (const m of carParts.indicators.left) m.color.setHex(input.left && blinkOn ? amber : off);
+    for (const m of carParts.indicators.right) m.color.setHex(input.right && blinkOn ? amber : off);
+  }
+
+  audio.update(p.speed / CONFIG.maxSpeedCap, state.boosting, input.brake);
 }
 
 function updateTraffic(dt) {
   const p = state.player;
+  const baseSpeed = 13 + Math.min(9, state.clock * 0.18);
   for (let i = 0; i < traffic.length; i++) {
     const t = traffic[i];
     t.s = ((t.s + t.speed * dt) % L + L) % L;
@@ -369,8 +489,10 @@ function updateTraffic(dt) {
     trafficRig.cabins.setMatrixAt(i, _m);
     _m.compose(_v2.copy(_v1).setY(0.3), _q, _sc);
     trafficRig.skirts.setMatrixAt(i, _m);
+    _v3.set(Math.sin(h), 0, Math.cos(h)).multiplyScalar(-2.12);
+    _m.compose(_v2.copy(_v1).setY(0.72).add(_v3), _q, _sc);
+    trafficRig.lights.setMatrixAt(i, _m);
 
-    // collision
     if (state.running && state.clock - state.lastHit > 1.1) {
       const ds = Math.abs(wrapS(t.s - p.s));
       const dl = Math.abs(t.lat - p.lat);
@@ -387,6 +509,7 @@ function updateTraffic(dt) {
   trafficRig.bodies.instanceMatrix.needsUpdate = true;
   trafficRig.cabins.instanceMatrix.needsUpdate = true;
   trafficRig.skirts.instanceMatrix.needsUpdate = true;
+  trafficRig.lights.instanceMatrix.needsUpdate = true;
 }
 
 function updateRide(dt) {
@@ -397,13 +520,11 @@ function updateRide(dt) {
     const ds = wrapS(state.pickupS - p.s);
     const dl = Math.abs(state.pickupLat - p.lat);
     if (ds < 26 && ds > -32 && dl < 6 && p.speed < 4.5) {
-      // picked up
       state.ride = 'toDest';
       pickup.visible = false;
       spawnDest();
       toast('الراكب ركب — يلا نوصّله', 'good');
     } else if (ds < -45) {
-      // he drove past the passenger: another one is waiting up ahead
       spawnPickup(200);
       toast('الراكب مشي — في واحد تاني مستني', 'bad');
     }
@@ -416,11 +537,11 @@ function updateRide(dt) {
       state.rides += 1;
       state.timeLeft += 18;
       state.fuel = Math.min(100, state.fuel + 6);
+      state.nitro = Math.min(100, state.nitro + 25);
       dest.visible = false;
       toast('+' + fare + ' جنيه', 'good');
       spawnPickup(150);
     } else if (ds < -70) {
-      // he overshot the drop-off: the rider asks him to carry on a bit
       state.destS = p.s + 160;
       state.rideDistance = 160;
       sample(state.destS, state.destLat, dest.position);
@@ -428,7 +549,6 @@ function updateRide(dt) {
     }
   }
 
-  // fuel cans
   for (const f of fuels) {
     if (!f.active) continue;
     const ds = wrapS(f.s - p.s);
@@ -449,7 +569,6 @@ function updateMarkersVisual(dt) {
   const t = state.clock;
   pickup.position.y = 0;
   pickup.userData.ring.scale.setScalar(1 + Math.sin(t * 4) * 0.07);
-  pickup.userData.person.forEach((m) => { m.position.y += Math.sin(t * 5) * 0.0016; });
   dest.position.y = 0;
   dest.userData.ring.scale.setScalar(1 + Math.sin(t * 4 + 1) * 0.07);
   for (const f of fuels) {
@@ -468,6 +587,11 @@ function updateHud() {
     lastHud.fuel = fuelPct;
     hud.fuelFill.style.width = fuelPct + '%';
     if (fuelPct < 30) hud.fuelBar.classList.add('low'); else hud.fuelBar.classList.remove('low');
+  }
+  const nitroPct = Math.round(state.nitro);
+  if (lastHud.nitro !== nitroPct) {
+    lastHud.nitro = nitroPct;
+    hud.nitroFill.style.width = nitroPct + '%';
   }
   setText(hud.speed, 'speed', String(Math.round(state.player.speed * 3.6)));
 
@@ -501,13 +625,13 @@ function updateCamera(dt) {
   const f = _v2.set(Math.sin(head), 0, Math.cos(head));
 
   if (state.running) {
-    camTarget.copy(_v1).addScaledVector(f, -9.4).setY(4.0);
-    camLook.copy(_v1).addScaledVector(f, 7).setY(1.15);
+    camTarget.copy(_v1).addScaledVector(f, -7.0).setY(3.15);
+    camLook.copy(_v1).addScaledVector(f, 6.2).setY(1.05);
   } else {
     state.orbit += dt * 0.35;
     const a = head + Math.PI + state.orbit * 0.9;
-    camTarget.set(_v1.x + Math.sin(a) * 7.2, 2.3, _v1.z + Math.cos(a) * 7.2);
-    camLook.copy(_v1).setY(0.95);
+    camTarget.set(_v1.x + Math.sin(a) * 6.4, 2.1, _v1.z + Math.cos(a) * 6.4);
+    camLook.copy(_v1).setY(0.9);
   }
 
   if (state.shake > 0.001) {
@@ -516,11 +640,11 @@ function updateCamera(dt) {
     state.shake *= Math.exp(-4 * dt);
   }
 
-  const k = 1 - Math.exp(-7 * dt);
+  const k = 1 - Math.exp(-8 * dt);
   camera.position.lerp(camTarget, state.running ? k : 1 - Math.exp(-4 * dt));
   camera.lookAt(camLook);
 
-  const targetFov = 60 + Math.min(state.player.speed / CONFIG.maxSpeed, 1) * 9;
+  const targetFov = 62 + Math.min(state.player.speed / CONFIG.maxSpeedCap, 1) * 10;
   if (Math.abs(camera.fov - targetFov) > 0.05) {
     camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 4);
     camera.updateProjectionMatrix();
@@ -546,20 +670,22 @@ function frame(now) {
     else {
       sample(state.player.s, state.player.lat, car.position);
       car.rotation.y = headingAt(state.player.s);
+      if (carParts) carParts.brakeMat.color.setHex(0xff2b18);
+      audio.update(0, false, false);
     }
   }
   updateTraffic(dt);
   updateRide(dt);
   updateMarkersVisual(dt);
   updateHud();
+  if (audio.ready) audio.horn(input.horn);
   updateCamera(dt);
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }
 
-// first placement, then go
 placeCarIdle();
-camera.position.set(0, 6, -12);
+camera.position.set(0, 5, -10);
 el('loadNote').remove();
 requestAnimationFrame(frame);
 
