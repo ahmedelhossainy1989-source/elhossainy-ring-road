@@ -84,10 +84,10 @@
     transition:transform .07s ease, box-shadow .1s ease, filter .1s ease;
     touch-action:none;
   }
-  .ctl svg{width:54%;height:54%;transform:translateY(-5px);
+  .ctl svg{width:52%;height:52%;transform:translateY(-7px);
     filter:drop-shadow(0 2px 3px rgba(0,0,0,.6));}
-  .ctl .cap{position:absolute;bottom:8px;left:0;right:0;text-align:center;
-    font-size:10px;font-weight:800;letter-spacing:.2px;opacity:.75;}
+  .ctl .cap{position:absolute;bottom:9px;left:0;right:0;text-align:center;
+    font-size:10px;font-weight:800;letter-spacing:.2px;opacity:.85;line-height:1;}
   .ctl.active{transform:translateY(3px) scale(.965);
     box-shadow:0 3px 8px rgba(0,0,0,.55), inset 0 2px 10px rgba(0,0,0,.6), inset 0 -1px 0 rgba(255,255,255,.08);}
 
@@ -183,23 +183,21 @@
   <div class="cluster left">
     <div class="ctl" id="hornBtn">
       <svg viewBox="0 0 24 24" aria-hidden="true">
-        <path d="M3.6 9.4h3.1l6.1-3.9v13l-6.1-3.9H3.6z" fill="currentColor"/>
-        <path d="M16.3 8.6a5.2 5.2 0 0 1 0 6.8M18.9 6a8.8 8.8 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+        <path d="M2.6 8.9h3.6l6.9-4.4v15l-6.9-4.4H2.6z" fill="currentColor"/>
+        <path d="M16.4 8.2a5.6 5.6 0 0 1 0 7.6M19.4 5.6a9.2 9.2 0 0 1 0 12.8" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/>
       </svg>
       <span class="cap">بوري</span>
     </div>
     <div class="line">
       <div class="ctl" id="leftBtn">
         <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M12.8 4.6 5 12l7.8 7.4z" fill="currentColor"/>
-          <path d="M20.2 4.6 12.4 12l7.8 7.4z" fill="currentColor" opacity=".45"/>
+          <path d="M15.8 3.2 5.2 12l10.6 8.8z" fill="currentColor"/>
         </svg>
         <span class="cap">شمال</span>
       </div>
       <div class="ctl" id="rightBtn">
         <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M11.2 4.6 19 12l-7.8 7.4z" fill="currentColor"/>
-          <path d="M3.8 4.6 11.6 12l-7.8 7.4z" fill="currentColor" opacity=".45"/>
+          <path d="M8.2 3.2 18.8 12 8.2 20.8z" fill="currentColor"/>
         </svg>
         <span class="cap">يمين</span>
       </div>
@@ -216,17 +214,15 @@
     <div class="line">
       <div class="ctl" id="gasBtn">
         <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M8.6 2.6h6.6l2.2 15.6a2 2 0 0 1-2 2.3H8.4a2 2 0 0 1-2-2.3z" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linejoin="round"/>
-          <path d="M9.4 7.4h5.2M9.8 11.2h5.2M10.2 15h5.2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>
-          <path d="M6.4 20.9h11.2" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"/>
+          <path d="M12 3.2 19.4 11h-4.6v6.2h-5.6V11H4.6z" fill="currentColor" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>
+          <path d="M6.6 19.4h10.8M8.4 21.6h7.2" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" opacity=".85"/>
         </svg>
         <span class="cap">بنزين</span>
       </div>
       <div class="ctl" id="brakeBtn">
         <svg viewBox="0 0 24 24" aria-hidden="true">
-          <circle cx="10.4" cy="12" r="7.4" fill="none" stroke="currentColor" stroke-width="2.3"/>
-          <circle cx="10.4" cy="12" r="2.9" fill="currentColor"/>
-          <path d="M15.4 5.6h2.1a1.6 1.6 0 0 1 1.6 1.6v9.6a1.6 1.6 0 0 1-1.6 1.6h-2.1z" fill="currentColor"/>
+          <path d="M8.1 3.4h7.8l4.7 4.7v7.8l-4.7 4.7H8.1l-4.7-4.7V8.1z" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linejoin="round"/>
+          <path d="M7.6 9.4h8.8M7.6 14.6h8.8" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/>
         </svg>
         <span class="cap">فرامل</span>
       </div>
