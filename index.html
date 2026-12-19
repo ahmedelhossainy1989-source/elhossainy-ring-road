@@ -64,32 +64,72 @@
 
   /* ---------- controls ---------- */
   #controls{
-    direction:ltr;position:fixed;inset:auto 0 0 0;
-    padding:0 10px calc(env(safe-area-inset-bottom) + 46px);
+    direction:ltr;position:fixed;inset:auto 0 0 0;z-index:5;
+    padding:0 12px calc(env(safe-area-inset-bottom) + 14px);
     display:flex;justify-content:space-between;align-items:flex-end;pointer-events:none;
   }
-  .cluster{display:flex;flex-direction:column;align-items:center;gap:9px;pointer-events:auto;}
-  .cluster .line{display:flex;gap:9px;}
-  .btn{
-    width:72px;height:72px;border-radius:21px;border:1px solid rgba(255,255,255,.22);
-    background:rgba(18,24,33,.62);backdrop-filter:blur(8px);
-    display:flex;align-items:center;justify-content:center;
-    font-size:27px;color:#fff;font-weight:800;font-family:inherit;
-    box-shadow:0 6px 18px rgba(0,0,0,.35);
-    transition:transform .06s, background .12s;
+  .cluster{display:flex;flex-direction:column;gap:10px;pointer-events:auto;}
+  .cluster.left{align-items:flex-start;}
+  .cluster.right{align-items:flex-end;}
+  .line{display:flex;gap:10px;}
+
+  .ctl{
+    position:relative;width:76px;height:76px;border-radius:24px;
+    border:1px solid rgba(255,255,255,.16);
+    background:
+      linear-gradient(180deg,rgba(255,255,255,.18),rgba(255,255,255,.02) 46%),
+      linear-gradient(180deg,#2a3546,#121821);
+    box-shadow:0 10px 22px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.32), inset 0 -5px 14px rgba(0,0,0,.55);
+    display:grid;place-items:center;color:#eaf2ff;
+    transition:transform .07s ease, box-shadow .1s ease, filter .1s ease;
+    touch-action:none;
   }
-  .btn.active{transform:scale(.94);background:rgba(60,90,130,.85);}
-  .btn.small{width:72px;height:40px;border-radius:14px;font-size:14px;letter-spacing:.3px;}
-  #hornBtn.active{background:rgba(240,168,0,.85);color:#241a00;}
-  #brakeBtn{background:rgba(120,26,26,.62);border-color:rgba(255,120,110,.5);font-size:15px;}
-  #brakeBtn.active{background:rgba(205,45,35,.9);}
-  #gasBtn{background:rgba(20,90,60,.62);border-color:rgba(90,230,150,.45);font-size:15px;}
-  #gasBtn.active{background:rgba(30,150,90,.9);}
-  #nitroBtn{width:96px;height:52px;border-radius:17px;font-size:14px;
-    background:linear-gradient(180deg,rgba(70,110,220,.72),rgba(120,70,220,.72));
-    border-color:rgba(150,180,255,.55);}
-  #nitroBtn.active{background:linear-gradient(180deg,rgba(90,150,255,.95),rgba(150,90,255,.95));}
-  #nitroBtn.empty{opacity:.45;}
+  .ctl svg{width:47%;height:47%;filter:drop-shadow(0 2px 2px rgba(0,0,0,.55));}
+  .ctl .cap{position:absolute;bottom:6px;left:0;right:0;text-align:center;
+    font-size:9.5px;font-weight:800;letter-spacing:.2px;opacity:.6;}
+  .ctl.active{transform:translateY(3px) scale(.965);
+    box-shadow:0 3px 8px rgba(0,0,0,.55), inset 0 2px 10px rgba(0,0,0,.6), inset 0 -1px 0 rgba(255,255,255,.08);}
+
+  #leftBtn,#rightBtn{color:#d7e6ff;}
+  #leftBtn.active,#rightBtn.active{background:
+    linear-gradient(180deg,rgba(190,225,255,.35),rgba(120,180,255,.08) 50%),
+    linear-gradient(180deg,#3d5d84,#17283c);}
+
+  #gasBtn{color:#07240f;border-color:rgba(150,255,200,.45);background:
+    linear-gradient(180deg,rgba(255,255,255,.5),rgba(255,255,255,0) 42%),
+    linear-gradient(180deg,#5ef0a0,#12a35c 60%,#0a7a43);
+    box-shadow:0 10px 22px rgba(10,130,75,.45), inset 0 1px 0 rgba(255,255,255,.6), inset 0 -5px 14px rgba(0,70,35,.45);}
+  #gasBtn.active{background:
+    linear-gradient(180deg,rgba(255,255,255,.55),rgba(255,255,255,0) 42%),
+    linear-gradient(180deg,#9bffcc,#19c874 60%,#0b8c4e);}
+
+  #brakeBtn{color:#2c0603;border-color:rgba(255,170,160,.45);background:
+    linear-gradient(180deg,rgba(255,255,255,.45),rgba(255,255,255,0) 42%),
+    linear-gradient(180deg,#ff8b7b,#e6392b 60%,#a31d13);
+    box-shadow:0 10px 22px rgba(160,35,22,.45), inset 0 1px 0 rgba(255,255,255,.55), inset 0 -5px 14px rgba(90,12,6,.45);}
+  #brakeBtn.active{background:
+    linear-gradient(180deg,rgba(255,255,255,.5),rgba(255,255,255,0) 42%),
+    linear-gradient(180deg,#ffb6a9,#ff4b38 60%,#b42416);}
+
+  #nitroBtn{width:118px;height:58px;border-radius:19px;display:flex;align-items:center;
+    justify-content:center;gap:8px;color:#eef2ff;border-color:rgba(180,200,255,.5);background:
+    linear-gradient(180deg,rgba(255,255,255,.4),rgba(255,255,255,0) 45%),
+    linear-gradient(180deg,#8fa8ff,#6a52e0 55%,#452ba8);
+    box-shadow:0 10px 22px rgba(70,50,200,.45), inset 0 1px 0 rgba(255,255,255,.55), inset 0 -5px 14px rgba(35,12,95,.45);}
+  #nitroBtn svg{width:26px;height:26px;}
+  #nitroBtn .cap{position:static;font-size:11px;opacity:.92;letter-spacing:.2px;}
+  #nitroBtn.active{background:
+    linear-gradient(180deg,rgba(255,255,255,.45),rgba(255,255,255,0) 45%),
+    linear-gradient(180deg,#b7c8ff,#8b6bff 55%,#5b39d0);}
+  #nitroBtn.empty{filter:saturate(.35) brightness(.72);}
+
+  #hornBtn{width:92px;height:48px;border-radius:17px;display:flex;align-items:center;
+    justify-content:center;gap:7px;color:#dbe4f2;}
+  #hornBtn svg{width:24px;height:24px;}
+  #hornBtn .cap{position:static;font-size:10.5px;opacity:.75;}
+  #hornBtn.active{background:
+    linear-gradient(180deg,rgba(255,255,255,.2),rgba(255,255,255,.02) 46%),
+    linear-gradient(180deg,#f2b23c,#b97b0d);color:#2a1a00;}
 
   /* ---------- overlays ---------- */
   .overlay{
@@ -139,18 +179,55 @@
 <div id="toast"></div>
 
 <div id="controls">
-  <div class="cluster">
-    <div class="btn small" id="hornBtn">بوري</div>
+  <div class="cluster left">
+    <div class="ctl" id="hornBtn">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M3.6 9.4h3.1l6.1-3.9v13l-6.1-3.9H3.6z" fill="currentColor"/>
+        <path d="M16.3 8.6a5.2 5.2 0 0 1 0 6.8M18.9 6a8.8 8.8 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="cap">بوري</span>
+    </div>
     <div class="line">
-      <div class="btn" id="leftBtn">◀</div>
-      <div class="btn" id="rightBtn">▶</div>
+      <div class="ctl" id="leftBtn">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M12.8 4.6 5 12l7.8 7.4z" fill="currentColor"/>
+          <path d="M20.2 4.6 12.4 12l7.8 7.4z" fill="currentColor" opacity=".45"/>
+        </svg>
+        <span class="cap">شمال</span>
+      </div>
+      <div class="ctl" id="rightBtn">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M11.2 4.6 19 12l-7.8 7.4z" fill="currentColor"/>
+          <path d="M3.8 4.6 11.6 12l-7.8 7.4z" fill="currentColor" opacity=".45"/>
+        </svg>
+        <span class="cap">يمين</span>
+      </div>
     </div>
   </div>
-  <div class="cluster">
-    <div class="btn" id="nitroBtn">نيترو</div>
+  <div class="cluster right">
+    <div class="ctl" id="nitroBtn">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M12.6 2.2c3.4 3.3 5.6 6.5 5.6 9.7a5.9 5.9 0 1 1-11.8 0c0-1.9.9-3.6 2.3-5.3.4 1.5 1.1 2.4 2.2 2.9.2-2.6.6-4.9 1.7-7.3z" fill="currentColor"/>
+        <path d="M12 21.4a3.1 3.1 0 0 0 3.1-3.1c0-1.5-1.1-2.9-3.1-5-2 2.1-3.1 3.5-3.1 5a3.1 3.1 0 0 0 3.1 3.1z" fill="#fff" opacity=".55"/>
+      </svg>
+      <span class="cap">نيترو</span>
+    </div>
     <div class="line">
-      <div class="btn" id="gasBtn">بنزين</div>
-      <div class="btn" id="brakeBtn">فرامل</div>
+      <div class="ctl" id="gasBtn">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M9.1 3.4h5.8l1.9 15.1a1.7 1.7 0 0 1-1.7 1.9H8.9a1.7 1.7 0 0 1-1.7-1.9z" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round"/>
+          <path d="M9.9 8.3h4.2M10.3 12.4h4.2M10.7 16.5h4.2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+        </svg>
+        <span class="cap">بنزين</span>
+      </div>
+      <div class="ctl" id="brakeBtn">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="11" cy="12" r="7.6" fill="none" stroke="currentColor" stroke-width="2.1"/>
+          <circle cx="11" cy="12" r="2.7" fill="currentColor"/>
+          <path d="M17.9 6.2h2.4a1.5 1.5 0 0 1 1.5 1.5v8.6a1.5 1.5 0 0 1-1.5 1.5h-2.4" fill="currentColor" opacity=".95"/>
+        </svg>
+        <span class="cap">فرامل</span>
+      </div>
     </div>
   </div>
 </div>
